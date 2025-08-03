@@ -466,16 +466,17 @@ def main():
         SessionLocal = setup_database()
         db_session = SessionLocal()
         
-        # Ask user if they want to clear existing data
-        response = input("Do you want to clear existing data before seeding? (y/N): ").strip().lower()
+        # Check if database is empty
+        movie_count = db_session.query(Movie).count()
         
-        if response in ['y', 'yes']:
-            clear_database(db_session)
+        if movie_count > 0:
+            print(f"Database already contains {movie_count} movies. Skipping seeding.")
+        else:
+            print("Database is empty. Starting seeding process...")
+            # Seed the database
+            seed_database(db_session)
+            print("\nDatabase seeding completed successfully!")
         
-        # Seed the database
-        seed_database(db_session)
-        
-        print("\nDatabase seeding completed successfully!")
         print("You can now start the FastAPI server with: uvicorn app.main:app --reload")
         
     except Exception as e:
