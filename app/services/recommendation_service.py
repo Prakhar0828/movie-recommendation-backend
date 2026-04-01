@@ -3,11 +3,14 @@ Recommendation service layer containing business logic for movie recommendations
 Handles recommendation generation and validation.
 """
 
+import logging
 from typing import List
 from sqlalchemy.orm import Session
 
 from app.database.operations import MovieOperations, GenreOperations
 from app.models.movie import RecommendationResponse, GenreSelectionRequest, MovieResponse
+
+logger = logging.getLogger(__name__)
 
 
 class RecommendationService:
@@ -125,7 +128,7 @@ class RecommendationService:
             description=movie.description,
             rating=movie.rating,
             poster_url=movie.poster_url,
-            genres=[genre.name for genre in movie.genres],
+            genres=[genre.name for genre in (movie.genres or [])],
             created_at=movie.created_at,
             updated_at=movie.updated_at
         ) 

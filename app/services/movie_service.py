@@ -3,11 +3,14 @@ Movie service layer containing business logic for movie operations.
 Handles movie-related operations and data transformation.
 """
 
+import logging
 from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from app.database.operations import MovieOperations, GenreOperations, MovieGenreOperations
 from app.models.movie import Movie, MovieResponse, MovieCreate
+
+logger = logging.getLogger(__name__)
 
 
 class MovieService:
@@ -92,16 +95,22 @@ class MovieService:
         genres = movie_data.genres
         movie_dict = movie_data.dict()
         del movie_dict['genres']
-        
+
         # Create movie
         movie = MovieOperations.create_movie(db, movie_dict)
-        
+
         # Add genres to movie
-        MovieGenreOperations.add_genres_to_movie(db, movie.id, genres)
-        
+        try:
+            MovieGenreOperations.add_genres_to_movie(db, movie.id, genres)
+        except Exception:
+            logger.exception("Failed to add genres to movie %d, rolling back", movie.id)
+            db.delete(movie)
+            db.commit()
+            raise ValueError(f"Failed to add genres {genres} to movie")
+
         # Refresh movie to get updated genre relationships
         db.refresh(movie)
-        
+
         return MovieService._convert_to_response(movie)
     
     @staticmethod
@@ -122,7 +131,7 @@ class MovieService:
             description=movie.description,
             rating=movie.rating,
             poster_url=movie.poster_url,
-            genres=[genre.name for genre in movie.genres],
+            genres=[genre.name for genre in (movie.genres or [])],
             created_at=movie.created_at,
             updated_at=movie.updated_at
         ) 

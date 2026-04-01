@@ -58,19 +58,24 @@ def get_movie_by_id(
     return movie
 
 
-@router.post("/", response_model=MovieResponse)
+@router.post("/", response_model=MovieResponse, status_code=201)
 def create_movie(
     movie_data: MovieCreate,
     db: Session = Depends(get_database_session)
 ) -> MovieResponse:
     """
     Create a new movie.
-    
+
     Args:
         movie_data: Movie creation data
         db: Database session
-        
+
     Returns:
         Created movie details
     """
-    return MovieService.create_movie(db, movie_data) 
+    try:
+        return MovieService.create_movie(db, movie_data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to create movie") 

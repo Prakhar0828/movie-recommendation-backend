@@ -3,11 +3,15 @@ Database CRUD operations for movies and genres.
 Handles all database interactions for the movie recommendation system.
 """
 
+import logging
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_, func
+from sqlalchemy.exc import IntegrityError
 
 from app.models.movie import Movie, Genre, MovieGenre
+
+logger = logging.getLogger(__name__)
 
 
 class MovieOperations:
@@ -175,64 +179,74 @@ class GenreOperations:
     def get_or_create_genre(db: Session, name: str, description: str = None) -> Genre:
         """
         Get existing genre or create new one.
-        
+
         Args:
             db: Database session
             name: Genre name
             description: Genre description
-            
+
         Returns:
             Genre object (existing or new)
         """
         genre = GenreOperations.get_genre_by_name(db, name)
-        if not genre:
-            genre = GenreOperations.create_genre(db, name, description)
-        return genre
+        if genre:
+            return genre
+
+        try:
+            genre = Genre(name=name, description=description)
+            db.add(genre)
+            db.commit()
+            db.refresh(genre)
+            return genre
+        except IntegrityError:
+            db.rollback()
+            genre = GenreOperations.get_genre_by_name(db, name)
+            if genre:
+                return genre
+            raise
 
 
 class MovieGenreOperations:
     """Database operations for movie-genre relationships."""
     
     @staticmethod
-    def add_genre_to_movie(db: Session, movie_id: int, genre_id: int) -> bool:
+    def add_genre_to_movie(db: Session, movie_id: int, genre_id: int) -> None:
         """
         Add a genre to a movie.
-        
+
         Args:
             db: Database session
             movie_id: Movie ID
             genre_id: Genre ID
-            
-        Returns:
-            True if successful, False otherwise
+
+        Raises:
+            IntegrityError: If the movie-genre relationship already exists
         """
         try:
             movie_genre = MovieGenre(movie_id=movie_id, genre_id=genre_id)
             db.add(movie_genre)
             db.commit()
-            return True
-        except Exception:
+        except IntegrityError:
+            logger.warning("Genre %d already associated with movie %d", genre_id, movie_id)
             db.rollback()
-            return False
-    
+        except Exception:
+            logger.exception("Failed to add genre %d to movie %d", genre_id, movie_id)
+            db.rollback()
+            raise
+
     @staticmethod
-    def add_genres_to_movie(db: Session, movie_id: int, genre_names: List[str]) -> bool:
+    def add_genres_to_movie(db: Session, movie_id: int, genre_names: List[str]) -> None:
         """
         Add multiple genres to a movie.
-        
+
         Args:
             db: Database session
             movie_id: Movie ID
             genre_names: List of genre names
-            
-        Returns:
-            True if successful, False otherwise
+
+        Raises:
+            Exception: If genre creation or association fails
         """
-        try:
-            for genre_name in genre_names:
-                genre = GenreOperations.get_or_create_genre(db, genre_name)
-                MovieGenreOperations.add_genre_to_movie(db, movie_id, genre.id)
-            return True
-        except Exception:
-            db.rollback()
-            return False 
+        for genre_name in genre_names:
+            genre = GenreOperations.get_or_create_genre(db, genre_name)
+            MovieGenreOperations.add_genre_to_movie(db, movie_id, genre.id) 
